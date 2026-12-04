@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>BTC / ETH 悬浮行情</title>
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#0b0d12" />
+<style>
+  :root { --bg:#0b0d12; --fg:#eef2f8; --muted:#7d8798; --up:#2ecc71; --dn:#e74c3c; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif; }
+  body { display:block; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px); }
+  canvas { width:100%; max-width:420px; height:auto; border-radius:18px; background:#0f131b; display:block; margin:0 auto 18px; }
+  .btn { appearance:none; border:0; border-radius:999px; padding:14px 26px; font-size:16px; font-weight:600;
+    background:#2b6cf6; color:#fff; width:100%; max-width:420px; display:block; margin:0 auto 10px; }
+  .btn:active { transform:scale(.98); }
+  .btn.ghost { background:#1b2130; color:#9fb0c8; font-weight:500; font-size:14px; padding:11px 20px; }
+  .hint { font-size:12px; color:var(--muted); text-align:center; line-height:1.7; max-width:420px; margin:0 auto; }
+  .err { color:var(--dn); }
+  video { position:fixed; left:-9999px; top:-9999px; width:1px; height:1px; opacity:0; }
+</style>
+</head>
+<body>
+  <canvas id="cv" width="640" height="360"></canvas>
+  <video id="vid" muted playsinline autoplay></video>
+  <button class="btn" id="go">开启悬浮小窗（画中画）</button>
+  <button class="btn ghost" id="stop" style="display:none">关闭悬浮窗</button>
+  <div class="hint" id="hint">
+    点上面的按钮后，价格会变成一个小窗口浮在其它 App 上面。<br />
+    需要 iOS 15+ / Safari；开启后可以切换 App，小窗会一直显示。
+  </div>
+
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  const vid = document.getElementById('vid');
+  const btn = document.getElementById('go');
+  const stopBtn = document.getElementById('stop');
+  const hint = document.getElementById('hint');
+
+  const state = { btc: null, btcc: null, eth: null, ethc: null, src: '连接中…', t: '--:--:--' };
+
+  function fmt(v) {
+    if (v == null) return '--';
+    return v >= 1000
+      ? v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      : v.toFixed(2);
+  }
+
+  function draw() {
+    const w = cv.width, h = cv.height;
+    ctx.fillStyle = '#0f131b';
+    ctx.fillRect(0, 0, w, h);
+
+    // 左侧色条
+    ctx.fillStyle = '#f7931a';
+    ctx.fillRect(0, 0, 6, h / 2);
+    ctx.fillStyle = '#627eea';
+    ctx.fillRect(0, h / 2, 6, h / 2);
+
+    ctx.textBaseline = 'middle';
+
+    // BTC
+    ctx.fillStyle = '#8b97a8';
+    ctx.font = '600 20px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillText('BTC', 26, 62);
+    ctx.fillStyle = '#eef2f8';
+    ctx.font = '700 58px "SF Mono", Menlo, Consolas, monospace';
+    ctx.fillText('$' + fmt(state.btc), 26, 118);
+    if (state.btcc != null) {
+      ctx.fillStyle = state.btcc >= 0 ? '#2ecc71' : '#e74c3c';
+      ctx.font = '600 24px -apple-system, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText((state.btcc >= 0 ? '▲ +' : '▼ ') + state.btcc.toFixed(2) + '%', w - 26, 62);
+      ctx.textAlign = 'left';
+    }
+
+    // ETH
+    ctx.fillStyle = '#8b97a8';
+    ctx.font = '600 20px -apple-system, "PingFang SC", sans-serif';
+    ctx.fillText('ETH', 26, 220);
+    ctx.fillStyle = '#eef2f8';
+    ctx.font = '700 58px "SF Mono", Menlo, Consolas, monospace';
+    ctx.fillText('$' + fmt(state.eth), 26, 276);
+    if (state.ethc != null) {
+      ctx.fillStyle = state.ethc >= 0 ? '#2ecc71' : '#e74c3c';
+      ctx.font = '600 24px -apple-system, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText((state.ethc >= 0 ? '▲ +' : '▼ ') + state.ethc.toFixed(2) + '%', w - 26, 220);
+      ctx.textAlign = 'left';
+    }
+
+    // 底部
+    ctx.fillStyle = '#5d6878';
+    ctx.font = '400 18px -apple-system, sans-serif';
+    ctx.fillText(state.src, 26, h - 26);
+    ctx.textAlign = 'right';
+    ctx.fillText(state.t, w - 26, h - 26);
+    ctx.textAlign = 'left';
+  }
+
+  async function fromGate() {
+    const [b, e] = await Promise.all([
+      fetch('https://api.gateio.ws/api/v4/spot/tickers?currency_pair=BTC_USDT', { cache: 'no-store' }).then(r => r.json()),
+      fetch('https://api.gateio.ws/api/v4/spot/tickers?currency_pair=ETH_USDT', { cache: 'no-store' }).then(r => r.json())
+    ]);
+    return { btc: +b[0].last, btcc: +b[0].change_percentage, eth: +e[0].last, ethc: +e[0].change_percentage, src: 'Gate.io' };
+  }
+
+  async function fromBinance() {
+    const a = await fetch('https://data-api.binance.vision/api/v3/ticker/24hr?symbols=%5B%22BTCUSDT%22,%22ETHUSDT%22%5D', { cache: 'no-store' }).then(r => r.json());
+    const b = a.find(x => x.symbol === 'BTCUSDT'), e = a.find(x => x.symbol === 'ETHUSDT');
+    return { btc: +b.lastPrice, btcc: +b.priceChangePercent, eth: +e.lastPrice, ethc: +e.priceChangePercent, src: 'Binance' };
+  }
+
+  let tickBusy = false;
+  async function tick() {
+    if (tickBusy) return;
+    tickBusy = true;
+    const now = new Date();
+    state.t = now.toLocaleTimeString('zh-CN', { hour12: false });
+    for (const fn of [fromGate, fromBinance]) {
+      try {
+        const q = await fn();
+        state.btc = q.btc; state.btcc = q.btcc; state.eth = q.eth; state.ethc = q.ethc; state.src = q.src;
+        break;
+      } catch (e) { /* 换源 */ }
+    }
+    draw();
+    tickBusy = false;
+  }
+
+  // 画布 → 视频流
+  let stream = null;
+  function ensureStream() {
+    if (stream) return stream;
+    if (typeof cv.captureStream !== 'function') return null;
+    stream = cv.captureStream(10);
+    vid.srcObject = stream;
+    return stream;
+  }
+
+  const canPip = !!(document.pictureInPictureEnabled || vid.webkitSetPresentationMode);
+
+  btn.addEventListener('click', async () => {
+    if (!canPip) {
+      hint.textContent = '这个浏览器不支持画中画悬浮窗，请用 Safari 打开本页。';
+      hint.className = 'hint err';
+      return;
+    }
+    try {
+      if (!ensureStream()) {
+        hint.textContent = '当前系统不支持「画布推流」，悬浮窗不可用；可以改用桌面小组件。';
+        hint.className = 'hint err';
+        return;
+      }
+      await vid.play().catch(() => {});
+      if (document.pictureInPictureEnabled && vid.requestPictureInPicture) {
+        await vid.requestPictureInPicture();
+      } else if (vid.webkitSetPresentationMode) {
+        vid.webkitSetPresentationMode('picture-in-picture');
+      }
+      stopBtn.style.display = 'block';
+      btn.style.display = 'none';
+      hint.textContent = '悬浮窗已开启：现在可以切到其它 App，小窗会一直浮在上面。';
+      hint.className = 'hint';
+    } catch (e) {
+      hint.textContent = '开启失败：' + (e && e.message ? e.message : e);
+      hint.className = 'hint err';
+    }
+  });
+
+  stopBtn.addEventListener('click', async () => {
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else if (vid.webkitSetPresentationMode) vid.webkitSetPresentationMode('inline');
+    } catch (e) {}
+    stopBtn.style.display = 'none';
+    btn.style.display = '';
+    hint.textContent = '已关闭悬浮窗。';
+  });
+
+  vid.addEventListener('webkitpresentationmodechanged', () => {
+    if (vid.webkitPresentationMode !== 'picture-in-picture') {
+      stopBtn.style.display = 'none';
+      btn.style.display = '';
+    }
+  });
+
+  // 后台时保持画面刷新（画中画期间页面存活）
+  setInterval(tick, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+
+  tick();
+})();
+</script>
+</body>
+</html>

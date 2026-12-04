@@ -23,13 +23,14 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
-    margin: 0; padding: 0; min-height: 100%;
+    margin: 0; padding: 0; height: 100%;
     background: var(--bg); color: var(--fg);
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
   }
   body {
-    display: flex; flex-direction: column;
+    width: 100%; max-width: 100vw; overflow-x: hidden;
+    display: flex; flex-direction: column; gap: 12px;
     padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 10px);
     gap: 12px;
     user-select: none;
@@ -40,6 +41,7 @@
   .status.err { color: var(--dn); }
 
   .card {
+    width: 100%; max-width: 100%;
     background: var(--card);
     border-radius: 20px;
     padding: 16px 18px;
@@ -47,8 +49,7 @@
     border: 1px solid rgba(255,255,255,.05);
     position: relative;
     overflow: hidden;
-    flex: 1;
-    justify-content: center;
+    flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: center;
   }
   .card::before {
     content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
@@ -56,10 +57,11 @@
   .btc::before { background: var(--btc); }
   .eth::before { background: var(--eth); }
 
-  .row { display: flex; align-items: center; justify-content: space-between; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
   .sym { font-size: 15px; font-weight: 700; letter-spacing: .06em; }
   .sym span { color: var(--muted); font-weight: 500; font-size: 11px; margin-left: 6px; letter-spacing: .05em; }
   .price {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     font-size: clamp(30px, 11vw, 44px);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -71,7 +73,7 @@
   }
   .up { color: var(--up); } .dn { color: var(--dn); }
   .meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
-  .foot { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); padding: 0 4px; }
+  .foot { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); padding: 0 4px; margin-top: auto; }
   .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--up); margin-right: 5px; vertical-align: middle; }
   .dot.off { background: var(--dn); }
 </style>

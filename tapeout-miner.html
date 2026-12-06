@@ -49,6 +49,7 @@ a{color:var(--acc)}
     <div class="row" style="margin-bottom:10px">
       <span class="pill" id="netPill">未连接</span>
       <span class="pill" id="bemPill">BEM —</span>
+      <span class="pill" id="xlPill">X Layer —</span>
       <span class="pill" id="addrPill" title="">—</span>
     </div>
     <div class="row">
@@ -114,6 +115,24 @@ const log = (m) => { $("log").textContent = m + "\n" + $("log").textContent; };
 
 let provider = new ethers.JsonRpcProvider(RPC);
 let signer = null, account = null, bemPrice = 0, bemDecimals = 8;
+
+async function loadXLayer() {
+  try {
+    const xl = new ethers.JsonRpcProvider("https://rpc.xlayer.tech");
+    const who = (account || $("addr").value || "").trim();
+    const XBEM = "0x60e62Efa9405d6873C5deaBD4E6CC91c25363952";
+    let okb = 0, xbem = 0;
+    if (/^0x[0-9a-fA-F]{40}$/.test(who)) {
+      okb = Number(await xl.getBalance(who)) / 1e18;
+      try {
+        const c = new ethers.Contract(XBEM, ABI_BEM, xl);
+        const d = Number(await c.decimals());
+        xbem = Number(await c.balanceOf(who)) / 10 ** d;
+      } catch (e) {}
+    }
+    $("xlPill").textContent = `X Layer: ${okb.toFixed(4)} OKB · ${xbem.toFixed(2)} BEM`;
+  } catch (e) { $("xlPill").textContent = "X Layer RPC 不可用"; }
+}
 
 async function loadPrice() {
   try {
@@ -220,6 +239,7 @@ async function claim(keys) {
 $("btnConnect").onclick = connect;
 $("btnScan").onclick = scan;
 loadPrice();
+loadXLayer();
 </script>
 </body>
 </html>

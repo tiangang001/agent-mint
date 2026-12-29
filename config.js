@@ -1,4 +1,4 @@
-// auto-generated 2026-12-29T10:36:38.767Z
+// auto-generated 2026-12-29T11:00:29.426Z
 window.APP_CONFIG = {
   "title": "Agent Mint Monitor",
   "dataUrls": [
